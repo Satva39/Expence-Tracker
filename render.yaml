@@ -5,7 +5,9 @@ services:
     plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}
+    # Use the explicit Render web-service port. This avoids an empty $PORT
+    # expansion in dashboards where the command was entered without a shell.
+    startCommand: python -m uvicorn main:app --host 0.0.0.0 --port 10000
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
