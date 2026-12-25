@@ -23,7 +23,7 @@ with engine.begin() as connection:
         connection.execute(text("ALTER TABLE expenses ADD COLUMN payment_splits JSON"))
 app = FastAPI(
     title="Yearly Expense Journal API",
-    version="1.1.0",
+    version="1.2.0",
     description="Private, user-scoped expense tracking with live calendar and period summaries.",
 )
 
@@ -106,6 +106,7 @@ def health():
     return {
         "status": "ok",
         "service": "yearly-expense-api",
+        "api_version": app.version,
         "current_year": date.today().year,
         "tracking": "all_dates",
     }

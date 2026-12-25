@@ -71,7 +71,10 @@ class ExpenseInput(BaseModel):
     @field_validator("payment_method")
     @classmethod
     def valid_payment_method(cls, value: str) -> str:
-        if value not in PAYMENT_METHODS:
+        # "Multiple" is the canonical stored/display value when payment_splits
+        # contains more than one actual method. The model validator below checks
+        # the splits and normalizes this field before persistence.
+        if value not in PAYMENT_METHODS and value != "Multiple":
             raise ValueError("Choose a valid payment method")
         return value
 
