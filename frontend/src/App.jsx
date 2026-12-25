@@ -1,0 +1,89 @@
+import { useEffect, useState } from "react";
+import { Menu, ChevronDown, Sparkles, X } from "lucide-react";
+import { api } from "./api";
+import AuthScreen from "./components/AuthScreen";
+import Sidebar from "./components/Sidebar";
+import ExpenseModal from "./components/ExpenseModal";
+import Overview from "./pages/Overview";
+import Transactions from "./pages/Transactions";
+import Reports from "./pages/Reports";
+
+const pageTitles = { overview: "Overview", transactions: "Transactions", reports: "Reports & sharing" };
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [activePage, setActivePage] = useState("overview");
+  const [analytics, setAnalytics] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notice, setNotice] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    api("/api/auth/me").then((currentUser) => { if (alive) setUser(currentUser); }).catch(() => { if (alive) setUser(null); }).finally(() => { if (alive) setAuthLoading(false); });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    setAnalyticsLoading(true);
+    api(`/api/analytics?year=${new Date().getFullYear()}`).then((data) => { if (alive) setAnalytics(data); }).catch((error) => { if (alive) notify(error.message, "error"); }).finally(() => { if (alive) setAnalyticsLoading(false); });
+    return () => { alive = false; };
+  }, [user, refreshVersion]);
+
+  function notify(message, type = "success") {
+    setNotice({ message, type });
+    window.clearTimeout(window.__yearlyToast);
+    window.__yearlyToast = window.setTimeout(() => setNotice(null), 3200);
+  }
+
+  function refreshData() {
+    setRefreshVersion((value) => value + 1);
+  }
+
+  function openAdd() {
+    setEditingExpense(null);
+    setModalOpen(true);
+  }
+
+  function openEdit(expense) {
+    setEditingExpense(expense);
+    setModalOpen(true);
+  }
+
+  async function logout() {
+    try { await api("/api/auth/logout", { method: "POST" }); } catch { /* Clear the local view even if the session already expired. */ }
+    setUser(null);
+    setAnalytics(null);
+    setActivePage("overview");
+    notify("You have signed out");
+  }
+
+  if (authLoading) return <div className="app-loading"><div className="loading-mark">✳</div><span>Opening your year…</span></div>;
+  if (!user) return <AuthScreen onAuth={(newUser) => { setUser(newUser); setActivePage("overview"); }} />;
+
+  return (
+    <div className="app-shell">
+      <Sidebar active={activePage} onNavigate={setActivePage} user={user} onLogout={logout} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <main className="main-area">
+        <header className="topbar">
+          <div className="topbar-left"><button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><span className="topbar-path">MY SPACE <i>/</i> <strong>{pageTitles[activePage]}</strong></span></div>
+          <div className="topbar-right"><span className="topbar-year"><span /> {new Date().getFullYear()} JOURNAL</span><div className="topbar-divider" /><div className="topbar-user"><div className="avatar small-avatar">{user.name.slice(0, 1).toUpperCase()}</div><span>{user.name.split(" ")[0]}</span><ChevronDown size={14} /></div></div>
+        </header>
+        {analyticsLoading && !analytics ? <div className="page-content"><div className="loading-dashboard"><div className="loading-mark">✳</div><strong>Gathering your year…</strong><span>Your private expense picture is on its way.</span></div></div> : <>
+          {activePage === "overview" && <Overview analytics={analytics || {}} onAdd={openAdd} onNavigate={setActivePage} onEdit={openEdit} />}
+          {activePage === "transactions" && <Transactions refreshVersion={refreshVersion} onAdd={openAdd} onEdit={openEdit} notify={notify} />}
+          {activePage === "reports" && <Reports notify={notify} />}
+        </>}
+        <footer className="app-footer"><span>YEARLY <b>✳</b> YOUR MONEY JOURNAL</span><span>MADE FOR THE SMALL THINGS THAT ADD UP.</span><a href="https://wa.me/" target="_blank" rel="noreferrer">Share the love ↗</a></footer>
+      </main>
+      {modalOpen && <ExpenseModal expense={editingExpense} onClose={() => setModalOpen(false)} onSaved={() => { setModalOpen(false); refreshData(); notify(editingExpense ? "Expense updated" : "Expense added to your journal"); }} />}
+      {notice && <div className={`toast ${notice.type === "error" ? "toast-error" : ""}`} role="status"><span>{notice.type === "error" ? <X size={15} /> : <Sparkles size={15} />}</span>{notice.message}</div>}
+    </div>
+  );
+}
