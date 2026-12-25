@@ -27,13 +27,25 @@ app = FastAPI(
     description="Private, user-scoped expense tracking with live calendar and period summaries.",
 )
 
-origins = [origin.strip() for origin in os.getenv("FRONTEND_ORIGINS", "http://localhost:5173").split(",") if origin.strip()]
+# Normalize configured origins: browser Origin headers never include a trailing slash.
+# Keep localhost available for local development; production normally uses the
+# same-origin Vercel rewrite and therefore does not require cross-origin CORS.
+configured_origins = os.getenv("FRONTEND_ORIGINS", "")
+origins = {
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    *(
+        origin.strip().rstrip("/")
+        for origin in configured_origins.split(",")
+        if origin.strip()
+    ),
+}
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=sorted(origins),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
@@ -88,9 +100,15 @@ def date_label(value: date):
     return value.strftime("%d %b %Y")
 
 
+@app.get("/health")
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "current_year": date.today().year, "tracking": "all_dates"}
+    return {
+        "status": "ok",
+        "service": "yearly-expense-api",
+        "current_year": date.today().year,
+        "tracking": "all_dates",
+    }
 
 
 @app.post("/api/auth/register", response_model=UserOutput, status_code=201)

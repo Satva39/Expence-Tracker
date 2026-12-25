@@ -1,19 +1,35 @@
-const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+// Production requests go through Vercel's same-origin /api rewrite.
+// This avoids browser CORS and keeps the HttpOnly session cookie on the
+// website's own origin. VITE_API_URL is used only for local development.
+const configuredApiUrl = (import.meta.env.VITE_API_URL ?? "").trim();
+const API_URL = import.meta.env.PROD
+  ? ""
+  : (configuredApiUrl || "http://localhost:8000").replace(/\/+$/, "");
+
+const normalizeApiPath = (path) => (path.startsWith("/") ? path : `/${path}`);
 
 export async function api(path, options = {}) {
-  const headers = { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) };
+  const hasBody = options.body !== undefined && options.body !== null;
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  const headers = {
+    ...(hasBody && !isFormData ? { "Content-Type": "application/json" } : {}),
+    ...(options.headers || {}),
+  };
+
   let response;
   try {
-    response = await fetch(`${API_URL}${path}`, {
+    response = await fetch(`${API_URL}${normalizeApiPath(path)}`, {
       ...options,
       headers,
       credentials: "include",
+      cache: options.cache ?? "no-store",
     });
   } catch {
-    throw new Error("Could not reach the server. Check your API URL and connection.");
+    throw new Error("Could not reach the server. Check the deployed API connection.");
   }
 
   if (response.status === 204) return null;
+
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = data.detail;
