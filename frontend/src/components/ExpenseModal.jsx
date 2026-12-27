@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X, CalendarDays, IndianRupee, Wallet, ChevronLeft, ChevronRight, Check, CreditCard, AlertCircle } from "lucide-react";
+import { X, CalendarDays, IndianRupee, Wallet, ChevronLeft, ChevronRight, Check, CreditCard, AlertCircle, Sparkles } from "lucide-react";
 import { api } from "../api";
 
-const categories = ["Food", "Transport", "Shopping", "Bills", "Education", "Health", "Entertainment", "Travel", "Other"];
+const expenseCategories = ["Food", "Transport", "Shopping", "Bills", "Education", "Health", "Entertainment", "Travel", "Other"];
+const incomeCategories = ["Salary", "Business", "Gift", "Investment", "Other income"];
 const methods = ["UPI", "Cash", "Card", "Bank transfer", "Other"];
 const MIN_EXPENSE_DATE = "2026-12-01";
 const now = new Date();
@@ -19,6 +20,7 @@ function startingSplits(expense) {
 
 export default function ExpenseModal({ expense, onClose, onSaved }) {
   const [form, setForm] = useState({
+    transaction_type: expense?.transaction_type || "expense",
     title: expense?.title || "",
     amount: expense?.amount ?? "",
     category: expense?.category || "Food",
@@ -28,12 +30,23 @@ export default function ExpenseModal({ expense, onClose, onSaved }) {
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [quickText, setQuickText] = useState("");
+  const [customCategories, setCustomCategories] = useState([]);
+  const categories = [...(form.transaction_type === "income" ? incomeCategories : expenseCategories), ...customCategories];
   const [calendarOpen, setCalendarOpen] = useState(false);
   const datePickerRef = useRef(null);
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const value = new Date(`${expense?.expense_date || suggestedDate}T00:00:00`);
     return new Date(value.getFullYear(), value.getMonth(), 1);
   });
+
+  useEffect(() => {
+    let active = true;
+    api(`/api/categories?transaction_type=${form.transaction_type}`)
+      .then((rows) => { if (active) setCustomCategories(rows.filter((row) => row.custom).map((row) => row.name)); })
+      .catch(() => { if (active) setCustomCategories([]); });
+    return () => { active = false; };
+  }, [form.transaction_type]);
 
   useEffect(() => {
     const handler = (event) => {
@@ -66,6 +79,78 @@ export default function ExpenseModal({ expense, onClose, onSaved }) {
         : {}),
     }));
   };
+
+  function changeTransactionType(transactionType) {
+    setForm((current) => ({
+      ...current,
+      transaction_type: transactionType,
+      category: transactionType === "income" ? "Salary" : "Food",
+    }));
+  }
+
+  function fillFromQuickText() {
+    const raw = quickText.trim();
+    if (!raw) { setError("Type a short transaction, such as Coffee 250 yesterday via UPI."); return; }
+    const amountMatch = raw.match(/(?:^|\s|₹|rs\.?\s*|inr\s*)(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?![\d/-])/i);
+    const amount = amountMatch ? Number(amountMatch[1].replaceAll(",", "")) : NaN;
+    if (!Number.isFinite(amount) || amount <= 0) { setError("I could not find a valid amount in that text."); return; }
+
+    const paymentMethod = ["Bank transfer", "UPI", "Cash", "Card", "Other"].find((method) => new RegExp(`\\b${method.replace(" ", "\\s+")}\\b`, "i").test(raw)) || "UPI";
+    const incomeWords = /\b(salary|freelance|client payment|business income|gift received|investment return|dividend)\b/i.test(raw);
+    const transactionType = incomeWords ? "income" : "expense";
+    const categoryRules = transactionType === "income" ? [
+      [/\b(salary|payroll)\b/i, "Salary"],
+      [/\b(business|freelance|client)\b/i, "Business"],
+      [/\bgift\b/i, "Gift"],
+      [/\b(investment|dividend)\b/i, "Investment"],
+    ] : [
+      [/\b(coffee|lunch|dinner|breakfast|food|tea|pizza|restaurant|grocery|groceries|snack)\b/i, "Food"],
+      [/\b(uber|ola|petrol|fuel|taxi|bus|train|metro|transport)\b/i, "Transport"],
+      [/\b(shopping|amazon|clothes|clothing|shoes)\b/i, "Shopping"],
+      [/\b(electricity|internet|rent|recharge|bill|subscription)\b/i, "Bills"],
+      [/\b(book|course|tuition|school|college|exam)\b/i, "Education"],
+      [/\b(medicine|doctor|pharmacy|hospital)\b/i, "Health"],
+      [/\b(movie|game|cinema|concert)\b/i, "Entertainment"],
+      [/\b(hotel|flight|trip|travel)\b/i, "Travel"],
+    ];
+    const category = categoryRules.find(([pattern]) => pattern.test(raw))?.[1] || (transactionType === "income" ? "Other income" : "Other");
+
+    const today = new Date();
+    const targetDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    if (/\byesterday\b/i.test(raw)) targetDate.setDate(targetDate.getDate() - 1);
+    else if (/\btomorrow\b/i.test(raw)) targetDate.setDate(targetDate.getDate() + 1);
+    const isoMatch = raw.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+    const localMatch = raw.match(/\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b/);
+    let pickedDate = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, "0")}-${String(targetDate.getDate()).padStart(2, "0")}`;
+    if (isoMatch) pickedDate = `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    else if (localMatch) pickedDate = `${localMatch[3]}-${String(localMatch[2]).padStart(2, "0")}-${String(localMatch[1]).padStart(2, "0")}`;
+    if (pickedDate < MIN_EXPENSE_DATE) { setError("The parsed date is earlier than 1 December 2026. Choose a supported date."); return; }
+
+    let title = raw
+      .replace(amountMatch[0], " ")
+      .replace(/\bvia\b/ig, " ")
+      .replace(/\b(bank\s+transfer|upi|cash|card|other)\b/ig, " ")
+      .replace(/\b(today|yesterday|tomorrow)\b/ig, " ")
+      .replace(/\b20\d{2}-\d{2}-\d{2}\b/g, " ")
+      .replace(/\b\d{1,2}[/-]\d{1,2}[/-]20\d{2}\b/g, " ")
+      .replace(/\b(?:₹|rs\.?|inr)\b/ig, " ")
+      .replace(/[|,;]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    title = title.replace(/^(?:at|for|on)\s+/i, "").slice(0, 120) || category;
+
+    setForm((current) => ({
+      ...current,
+      transaction_type: transactionType,
+      title,
+      amount: String(amount),
+      category,
+      expense_date: pickedDate,
+      payment_splits: [{ method: paymentMethod, amount: String(amount) }],
+    }));
+    setCalendarMonth(new Date(`${pickedDate}T00:00:00`));
+    setError("");
+  }
 
   function toggleMethod(method, checked) {
     setForm((current) => {
@@ -111,6 +196,7 @@ export default function ExpenseModal({ expense, onClose, onSaved }) {
       if (form.expense_date < MIN_EXPENSE_DATE) throw new Error("Choose a date from 1 December 2026 onward.");
       if (!validSplits) throw new Error("Split payment amounts must add up exactly to the expense total.");
       const payload = {
+        transaction_type: form.transaction_type,
         title: form.title,
         amount: expenseAmount,
         category: form.category,
@@ -134,9 +220,15 @@ export default function ExpenseModal({ expense, onClose, onSaved }) {
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="expense-modal" role="dialog" aria-modal="true" aria-labelledby="expense-modal-title">
-        <div className="modal-heading"><div><span className="eyebrow">THE LITTLE DETAILS ADD UP</span><h2 id="expense-modal-title">{expense ? "Edit expense" : "Add an expense"}</h2></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={19} /></button></div>
+        <div className="modal-heading"><div><span className="eyebrow">THE LITTLE DETAILS ADD UP</span><h2 id="expense-modal-title">{expense ? "Edit transaction" : "Add a transaction"}</h2></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={19} /></button></div>
         <form onSubmit={submit} className="expense-form">
-          <label className="field-label">What was it for?<input className="plain-input" name="title" placeholder="e.g. Lunch with friends" value={form.title} onChange={update} maxLength={120} required /></label>
+          <div className="quick-add-box">
+            <label className="field-label">Quick add from text<input className="plain-input" value={quickText} onChange={(event) => setQuickText(event.target.value)} placeholder="Coffee 250 yesterday via UPI" /></label>
+            <button className="outline-button" type="button" onClick={fillFromQuickText}><Sparkles size={14} /> Fill fields</button>
+            <small>Recognizes common categories, amount, date words and payment method. Review the fields before saving.</small>
+          </div>
+          <div className="transaction-type-switch" role="group" aria-label="Transaction type"><button type="button" className={form.transaction_type === "expense" ? "type-active" : ""} onClick={() => changeTransactionType("expense")}>Expense</button><button type="button" className={form.transaction_type === "income" ? "type-active" : ""} onClick={() => changeTransactionType("income")}>Income</button></div>
+          <label className="field-label">{form.transaction_type === "income" ? "Where did it come from?" : "What was it for?"}<input className="plain-input" name="title" placeholder="e.g. Lunch with friends" value={form.title} onChange={update} maxLength={120} required /></label>
           <div className="form-row">
             <label className="field-label">Amount (₹)<div className="amount-input"><IndianRupee size={16} /><input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" placeholder="0.00" value={form.amount} onChange={update} required /></div></label>
             <div className="field-label date-field">
@@ -184,7 +276,7 @@ export default function ExpenseModal({ expense, onClose, onSaved }) {
             <label className="field-label">Category<select className="plain-input" name="category" value={form.category} onChange={update}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label>
           </div>
           <section className="payment-split-section">
-            <div className="payment-split-heading"><div><strong>How did you pay?</strong><span>Choose one or more methods and split the amount.</span></div><CreditCard size={18}/></div>
+            <div className="payment-split-heading"><div><strong>{form.transaction_type === "income" ? "How did you receive it?" : "How did you pay?"}</strong><span>Choose one or more methods and split the amount.</span></div><CreditCard size={18}/></div>
             <div className="payment-method-options">{methods.map((method) => {
               const selected = form.payment_splits.some((split) => split.method === method);
               return <label key={method} className={`payment-method-option ${selected ? "is-selected" : ""}`}><input type="checkbox" checked={selected} onChange={(event) => toggleMethod(method, event.target.checked)} /><span className="payment-method-check"><Check size={12}/></span><span>{method}</span></label>;
@@ -195,7 +287,7 @@ export default function ExpenseModal({ expense, onClose, onSaved }) {
           </section>
           <label className="field-label">A note (optional)<textarea className="plain-input note-input" name="note" placeholder="Add a little context…" value={form.note} onChange={update} maxLength={1000} rows={2} /></label>
           {error && <div className="form-error">{error}</div>}
-          <div className="modal-actions"><span><Wallet size={14} /> Saved to your private expense journal</span><button className="primary-button" disabled={busy || !validSplits}>{busy ? "Saving…" : expense ? "Save changes" : "Add expense"}</button></div>
+          <div className="modal-actions"><span><Wallet size={14} /> Saved to your private money journal</span><button className="primary-button" disabled={busy || !validSplits}>{busy ? "Saving…" : expense ? "Save changes" : `Add ${form.transaction_type}`}</button></div>
         </form>
       </section>
     </div>

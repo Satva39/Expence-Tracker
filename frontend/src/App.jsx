@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Menu, ChevronDown, Sparkles, X } from "lucide-react";
+import { Menu, ChevronDown, Sparkles, X, Eye, EyeOff, Sun, Moon } from "lucide-react";
 import { api } from "./api";
 import AuthScreen from "./components/AuthScreen";
 import Sidebar from "./components/Sidebar";
@@ -7,10 +7,13 @@ import ExpenseModal from "./components/ExpenseModal";
 import Overview from "./pages/Overview";
 import Transactions from "./pages/Transactions";
 import Reports from "./pages/Reports";
+import PublicShare from "./pages/PublicShare";
+import Planning from "./pages/Planning";
 
-const pageTitles = { overview: "Overview", transactions: "Transactions", reports: "Reports & sharing" };
+const pageTitles = { overview: "Overview", transactions: "Transactions", planning: "Budgets & goals", reports: "Reports & sharing" };
 
 export default function App() {
+  const publicShareToken = /^\/share\/([^/]+)\/?$/.exec(window.location.pathname)?.[1] || null;
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [activePage, setActivePage] = useState("overview");
@@ -21,20 +24,32 @@ export default function App() {
   const [editingExpense, setEditingExpense] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem("yearly-theme") === "dark");
+  const [privacyMode, setPrivacyMode] = useState(() => localStorage.getItem("yearly-privacy") === "hidden");
 
   useEffect(() => {
+    if (publicShareToken) return undefined;
     let alive = true;
     api("/api/auth/me").then((currentUser) => { if (alive) setUser(currentUser); }).catch(() => { if (alive) setUser(null); }).finally(() => { if (alive) setAuthLoading(false); });
     return () => { alive = false; };
-  }, []);
+  }, [publicShareToken]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || publicShareToken) return;
     let alive = true;
     setAnalyticsLoading(true);
     api(`/api/analytics?year=${new Date().getFullYear()}`).then((data) => { if (alive) setAnalytics(data); }).catch((error) => { if (alive) notify(error.message, "error"); }).finally(() => { if (alive) setAnalyticsLoading(false); });
     return () => { alive = false; };
   }, [user, refreshVersion]);
+
+  useEffect(() => {
+    localStorage.setItem("yearly-theme", darkMode ? "dark" : "light");
+    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+  }, [darkMode]);
+
+  useEffect(() => {
+    localStorage.setItem("yearly-privacy", privacyMode ? "hidden" : "visible");
+  }, [privacyMode]);
 
   function notify(message, type = "success") {
     setNotice({ message, type });
@@ -64,20 +79,22 @@ export default function App() {
     notify("You have signed out");
   }
 
+  if (publicShareToken) return <PublicShare token={decodeURIComponent(publicShareToken)} />;
   if (authLoading) return <div className="app-loading"><div className="loading-mark">✳</div><span>Opening your year…</span></div>;
   if (!user) return <AuthScreen onAuth={(newUser) => { setUser(newUser); setActivePage("overview"); }} />;
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${privacyMode ? " privacy-mode" : ""}`} data-theme={darkMode ? "dark" : "light"}>
       <Sidebar active={activePage} onNavigate={setActivePage} user={user} onLogout={logout} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left"><button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><span className="topbar-path">MY SPACE <i>/</i> <strong>{pageTitles[activePage]}</strong></span></div>
-          <div className="topbar-right"><span className="topbar-year"><span /> {new Date().getFullYear()} JOURNAL</span><div className="topbar-divider" /><div className="topbar-user"><div className="avatar small-avatar">{user.name.slice(0, 1).toUpperCase()}</div><span>{user.name.split(" ")[0]}</span><ChevronDown size={14} /></div></div>
+          <div className="topbar-right"><button className="topbar-tool" onClick={() => setPrivacyMode((value) => !value)} title={privacyMode ? "Show amounts" : "Hide amounts"} aria-label={privacyMode ? "Show amounts" : "Hide amounts"}>{privacyMode ? <EyeOff size={16} /> : <Eye size={16} />}</button><button className="topbar-tool" onClick={() => setDarkMode((value) => !value)} title={darkMode ? "Switch to light mode" : "Switch to dark mode"} aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}>{darkMode ? <Sun size={16} /> : <Moon size={16} />}</button><span className="topbar-year"><span /> {new Date().getFullYear()} JOURNAL</span><div className="topbar-divider" /><div className="topbar-user"><div className="avatar small-avatar">{user.name.slice(0, 1).toUpperCase()}</div><span>{user.name.split(" ")[0]}</span><ChevronDown size={14} /></div></div>
         </header>
         {analyticsLoading && !analytics ? <div className="page-content"><div className="loading-dashboard"><div className="loading-mark">✳</div><strong>Gathering your year…</strong><span>Your private expense picture is on its way.</span></div></div> : <>
           {activePage === "overview" && <Overview analytics={analytics || {}} onAdd={openAdd} onNavigate={setActivePage} onEdit={openEdit} />}
           {activePage === "transactions" && <Transactions refreshVersion={refreshVersion} onAdd={openAdd} onEdit={openEdit} notify={notify} />}
+          {activePage === "planning" && <Planning notify={notify} />}
           {activePage === "reports" && <Reports notify={notify} />}
         </>}
         <footer className="app-footer"><span>YEARLY <b>✳</b> YOUR MONEY JOURNAL</span><span>MADE FOR THE SMALL THINGS THAT ADD UP.</span><a href="https://wa.me/" target="_blank" rel="noreferrer">Share the love ↗</a></footer>

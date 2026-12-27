@@ -49,3 +49,33 @@ export const shortDate = (value) => new Intl.DateTimeFormat("en-IN", { day: "2-d
 export const paymentLabel = (item) => Array.isArray(item?.payment_splits) && item.payment_splits.length
   ? item.payment_splits.map((split) => `${split.method} ${money(split.amount)}`).join(" + ")
   : (item?.payment_method || "—");
+
+
+export async function downloadFile(path, filename) {
+  let response;
+  try {
+    response = await fetch(`${API_URL}${normalizeApiPath(path)}`, {
+      credentials: "include",
+      cache: "no-store",
+    });
+  } catch {
+    throw new Error("Could not reach the server. Check the deployed API connection.");
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    const detail = data.detail;
+    const message = Array.isArray(detail)
+      ? detail.map((item) => item.msg).join(" · ")
+      : detail || data.message || `Request failed (${response.status})`;
+    throw new Error(message);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

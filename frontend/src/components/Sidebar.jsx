@@ -1,9 +1,10 @@
-import { BarChart3, LayoutDashboard, ReceiptText, Share2, LogOut, X } from "lucide-react";
+import { BarChart3, LayoutDashboard, ReceiptText, Share2, LogOut, X, Target } from "lucide-react";
 import Brand from "./Brand";
 
 const navItems = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "transactions", label: "Transactions", icon: ReceiptText },
+  { id: "planning", label: "Budgets & goals", icon: Target },
   { id: "reports", label: "Reports & sharing", icon: BarChart3 },
 ];
 

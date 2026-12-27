@@ -10,7 +10,7 @@ const categoryColors = {
 const categoryEmoji = { Food: "🍲", Transport: "🛺", Shopping: "🛍️", Bills: "🧾", Education: "📚", Health: "🌿", Entertainment: "🎬", Travel: "✈️", Other: "✦" };
 
 function StatCard({ label, value, detail, icon: Icon, className = "" }) {
-  return <div className={`stat-card ${className}`}><div className="stat-top"><span>{label}</span><span className="stat-icon"><Icon size={18} /></span></div><strong>{value}</strong><small>{detail}</small></div>;
+  return <div className={`stat-card ${className}`}><div className="stat-top"><span>{label}</span><span className="stat-icon"><Icon size={18} /></span></div><strong className="sensitive-value">{value}</strong><small>{detail}</small></div>;
 }
 
 function ChartTooltip({ active, payload, label }) {
@@ -20,8 +20,10 @@ function ChartTooltip({ active, payload, label }) {
 
 export default function Overview({ analytics, onAdd, onNavigate, onEdit }) {
   const [recap, setRecap] = useState(null);
+  const [categoryMeta, setCategoryMeta] = useState({});
   const currentYear = new Date().getFullYear();
   useEffect(() => { let active = true; api(`/api/monthly-recap?today=${new Date().getFullYear()}-${String(new Date().getMonth()+1).padStart(2,"0")}-${String(new Date().getDate()).padStart(2,"0")}`).then((data) => { if (active) setRecap(data?.available ? data : null); }).catch(() => { if (active) setRecap(null); }); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; api("/api/categories").then((rows) => { if (active) setCategoryMeta(Object.fromEntries(rows.map((row) => [row.name, row]))); }).catch(() => {}); return () => { active = false; }; }, []);
   const monthData = analytics?.monthly || [];
   const categories = analytics?.categories || [];
   const total = analytics?.total || 0;
@@ -40,10 +42,10 @@ export default function Overview({ analytics, onAdd, onNavigate, onEdit }) {
       </section>}
 
       <section className="stats-grid">
-        <StatCard label="Total recorded" value={money(total)} detail={`Across your ${currentYear} ledger`} icon={Wallet} className="stat-primary" />
-        <StatCard label="Entries logged" value={analytics?.count || 0} detail="Individual expenses" icon={Receipt} />
-        <StatCard label="Active days" value={analytics?.active_days || 0} detail="Days with an entry" icon={CalendarDays} />
-        <StatCard label="Monthly average" value={money(analytics?.average_monthly || 0)} detail="Average across elapsed months" icon={Sparkles} />
+        <StatCard label="Total expenses" value={money(total)} detail={`Across your ${currentYear} ledger`} icon={Wallet} className="stat-primary" />
+        <StatCard label="Total income" value={money(analytics?.income_total || 0)} detail={`${analytics?.income_count || 0} income entries`} icon={Receipt} />
+        <StatCard label="Net cash flow" value={money(analytics?.net_cash_flow || 0)} detail="Income minus expenses" icon={CalendarDays} />
+        <StatCard label="Transactions" value={analytics?.count || 0} detail="Income and expense entries" icon={Sparkles} />
       </section>
 
       <section className="dashboard-grid">
@@ -66,14 +68,14 @@ export default function Overview({ analytics, onAdd, onNavigate, onEdit }) {
 
         <div className="panel category-panel">
           <div className="panel-heading"><div><span className="eyebrow">WHERE IT GOES</span><h2>By category</h2><p>Your biggest spending themes.</p></div></div>
-          {categories.length ? <div className="category-list">{categories.slice(0, 5).map((item) => <div className="category-item" key={item.category}><div className="category-line"><span className="category-emoji">{categoryEmoji[item.category] || "✦"}</span><div className="category-name"><strong>{item.category}</strong><small>{total ? `${Math.round(item.total / total * 100)}% of total` : "—"}</small></div><b>{money(item.total)}</b></div><div className="category-track"><i style={{ width: `${total ? item.total / total * 100 : 0}%`, background: categoryColors[item.category] || "#aaa" }} /></div></div>)}</div> : <div className="empty-category"><div className="empty-orbit">✳</div><strong>Your categories will bloom here.</strong><span>Add your first expense to start seeing the picture.</span><button onClick={onAdd}>Add the first one <ArrowUpRight size={14} /></button></div>}
+          {categories.length ? <div className="category-list">{categories.slice(0, 5).map((item) => <div className="category-item" key={item.category}><div className="category-line"><span className="category-emoji" style={{ color: categoryMeta[item.category]?.color || undefined }}>{categoryMeta[item.category]?.icon || categoryEmoji[item.category] || "✦"}</span><div className="category-name"><strong>{item.category}</strong><small>{total ? `${Math.round(item.total / total * 100)}% of total` : "—"}</small></div><b>{money(item.total)}</b></div><div className="category-track"><i style={{ width: `${total ? item.total / total * 100 : 0}%`, background: categoryMeta[item.category]?.color || categoryColors[item.category] || "#aaa" }} /></div></div>)}</div> : <div className="empty-category"><div className="empty-orbit">✳</div><strong>Your categories will bloom here.</strong><span>Add your first expense to start seeing the picture.</span><button onClick={onAdd}>Add the first one <ArrowUpRight size={14} /></button></div>}
           {topCategory && <div className="category-insight"><span>✦</span><p><strong>{topCategory.category}</strong> is your most recorded category so far.</p></div>}
         </div>
       </section>
 
       <section className="panel recent-panel">
-        <div className="panel-heading recent-heading"><div><span className="eyebrow">FRESH FROM YOUR LEDGER</span><h2>Recent expenses</h2><p>The latest additions to your journal.</p></div><button className="text-button" onClick={() => onNavigate("transactions")}>See all transactions <ArrowUpRight size={15} /></button></div>
-        {recent.length ? <div className="table-wrap"><table className="expense-table"><thead><tr><th>DESCRIPTION</th><th>CATEGORY</th><th>DATE</th><th>PAYMENT</th><th className="amount-cell">AMOUNT</th></tr></thead><tbody>{recent.map((item) => <tr key={item.id} onClick={() => onEdit(item)}><td><span className="expense-title-dot" style={{ background: categoryColors[item.category] || "#aaa" }} /><strong>{item.title}</strong></td><td><span className="category-chip">{item.category}</span></td><td>{shortDate(item.expense_date)}</td><td className="payment-cell">{paymentLabel(item)}</td><td className="amount-cell amount-text">{money(item.amount)}</td></tr>)}</tbody></table></div> : <div className="empty-table"><div className="empty-receipt"><Receipt size={22} /></div><strong>No expenses just yet</strong><span>Your first entry is only a few taps away.</span><button className="outline-button" onClick={onAdd}><Plus size={15} /> Add your first expense</button></div>}
+        <div className="panel-heading recent-heading"><div><span className="eyebrow">FRESH FROM YOUR LEDGER</span><h2>Recent transactions</h2><p>The latest additions to your journal.</p></div><button className="text-button" onClick={() => onNavigate("transactions")}>See all transactions <ArrowUpRight size={15} /></button></div>
+        {recent.length ? <div className="table-wrap"><table className="expense-table"><thead><tr><th>DESCRIPTION</th><th>CATEGORY</th><th>DATE</th><th>PAYMENT</th><th className="amount-cell">AMOUNT</th></tr></thead><tbody>{recent.map((item) => <tr key={item.id} onClick={() => onEdit(item)}><td><span className="expense-title-dot" style={{ background: categoryMeta[item.category]?.color || categoryColors[item.category] || "#aaa" }} /><strong>{item.title}</strong><small className="transaction-kind">{item.transaction_type === "income" ? "INCOME" : "EXPENSE"}</small></td><td><span className={`category-chip ${item.transaction_type === "income" ? "income-chip" : ""}`}>{item.category}</span></td><td>{shortDate(item.expense_date)}</td><td className="payment-cell">{paymentLabel(item)}</td><td className="amount-cell amount-text">{money(item.amount)}</td></tr>)}</tbody></table></div> : <div className="empty-table"><div className="empty-receipt"><Receipt size={22} /></div><strong>No expenses just yet</strong><span>Your first entry is only a few taps away.</span><button className="outline-button" onClick={onAdd}><Plus size={15} /> Add your first expense</button></div>}
       </section>
 
       <div className="bottom-note"><span><Sparkles size={14} /> A little note</span><p>Small, consistent entries make the clearest year-end picture. You’ve got this.</p></div>
