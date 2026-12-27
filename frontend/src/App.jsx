@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Menu, ChevronDown, Sparkles, X, Eye, EyeOff, Sun, Moon } from "lucide-react";
+import { Menu, ChevronDown, Sparkles, X, Eye, EyeOff, Sun, Moon, Plus, LayoutDashboard, ReceiptText, Target, BarChart3 } from "lucide-react";
 import { api } from "./api";
 import AuthScreen from "./components/AuthScreen";
 import Sidebar from "./components/Sidebar";
@@ -45,6 +45,7 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("yearly-theme", darkMode ? "dark" : "light");
     document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", darkMode ? "#101914" : "#f5f7f4");
   }, [darkMode]);
 
   useEffect(() => {
@@ -89,7 +90,7 @@ export default function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left"><button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><span className="topbar-path">MY SPACE <i>/</i> <strong>{pageTitles[activePage]}</strong></span></div>
-          <div className="topbar-right"><button className="topbar-tool" onClick={() => setPrivacyMode((value) => !value)} title={privacyMode ? "Show amounts" : "Hide amounts"} aria-label={privacyMode ? "Show amounts" : "Hide amounts"}>{privacyMode ? <EyeOff size={16} /> : <Eye size={16} />}</button><button className="topbar-tool" onClick={() => setDarkMode((value) => !value)} title={darkMode ? "Switch to light mode" : "Switch to dark mode"} aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}>{darkMode ? <Sun size={16} /> : <Moon size={16} />}</button><span className="topbar-year"><span /> {new Date().getFullYear()} JOURNAL</span><div className="topbar-divider" /><div className="topbar-user"><div className="avatar small-avatar">{user.name.slice(0, 1).toUpperCase()}</div><span>{user.name.split(" ")[0]}</span><ChevronDown size={14} /></div></div>
+          <div className="topbar-right"><button className="primary-button topbar-add" onClick={openAdd}><Plus size={16} /> Add transaction</button><button className="topbar-tool" onClick={() => setPrivacyMode((value) => !value)} title={privacyMode ? "Show amounts" : "Hide amounts"} aria-label={privacyMode ? "Show amounts" : "Hide amounts"}>{privacyMode ? <EyeOff size={16} /> : <Eye size={16} />}</button><button className="topbar-tool" onClick={() => setDarkMode((value) => !value)} title={darkMode ? "Switch to light mode" : "Switch to dark mode"} aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}>{darkMode ? <Sun size={16} /> : <Moon size={16} />}</button><span className="topbar-year"><span /> {new Date().getFullYear()} JOURNAL</span><div className="topbar-divider" /><div className="topbar-user"><div className="avatar small-avatar">{user.name.slice(0, 1).toUpperCase()}</div><span>{user.name.split(" ")[0]}</span><ChevronDown size={14} /></div></div>
         </header>
         {analyticsLoading && !analytics ? <div className="page-content"><div className="loading-dashboard"><div className="loading-mark">✳</div><strong>Gathering your year…</strong><span>Your private expense picture is on its way.</span></div></div> : <>
           {activePage === "overview" && <Overview analytics={analytics || {}} onAdd={openAdd} onNavigate={setActivePage} onEdit={openEdit} />}
@@ -97,7 +98,14 @@ export default function App() {
           {activePage === "planning" && <Planning notify={notify} />}
           {activePage === "reports" && <Reports notify={notify} />}
         </>}
-        <footer className="app-footer"><span>YEARLY <b>✳</b> YOUR MONEY JOURNAL</span><span>MADE FOR THE SMALL THINGS THAT ADD UP.</span><a href="https://wa.me/" target="_blank" rel="noreferrer">Share the love ↗</a></footer>
+        <nav className="mobile-bottom-nav" aria-label="Primary navigation">
+        <button className={activePage === "overview" ? "mobile-nav-active" : ""} aria-current={activePage === "overview" ? "page" : undefined} onClick={() => setActivePage("overview")}><LayoutDashboard size={19} /><span>Home</span></button>
+        <button className={activePage === "transactions" ? "mobile-nav-active" : ""} aria-current={activePage === "transactions" ? "page" : undefined} onClick={() => setActivePage("transactions")}><ReceiptText size={19} /><span>Activity</span></button>
+        <button className="mobile-nav-add" onClick={openAdd} aria-label="Add transaction"><span><Plus size={23} /></span><small>Add</small></button>
+        <button className={activePage === "planning" ? "mobile-nav-active" : ""} aria-current={activePage === "planning" ? "page" : undefined} onClick={() => setActivePage("planning")}><Target size={19} /><span>Plan</span></button>
+        <button className={activePage === "reports" ? "mobile-nav-active" : ""} aria-current={activePage === "reports" ? "page" : undefined} onClick={() => setActivePage("reports")}><BarChart3 size={19} /><span>Reports</span></button>
+      </nav>
+      <footer className="app-footer"><span>YEARLY <b>✳</b> YOUR MONEY JOURNAL</span><span>MADE FOR THE SMALL THINGS THAT ADD UP.</span><a href="https://wa.me/" target="_blank" rel="noreferrer">Share the love ↗</a></footer>
       </main>
       {modalOpen && <ExpenseModal expense={editingExpense} onClose={() => setModalOpen(false)} onSaved={() => { setModalOpen(false); refreshData(); notify(editingExpense ? "Expense updated" : "Expense added to your journal"); }} />}
       {notice && <div className={`toast ${notice.type === "error" ? "toast-error" : ""}`} role="status"><span>{notice.type === "error" ? <X size={15} /> : <Sparkles size={15} />}</span>{notice.message}</div>}

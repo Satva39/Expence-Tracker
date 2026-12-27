@@ -228,9 +228,8 @@ export default function ExpenseModal({ expense, onClose, onSaved }) {
             <small>Recognizes common categories, amount, date words and payment method. Review the fields before saving.</small>
           </div>
           <div className="transaction-type-switch" role="group" aria-label="Transaction type"><button type="button" className={form.transaction_type === "expense" ? "type-active" : ""} onClick={() => changeTransactionType("expense")}>Expense</button><button type="button" className={form.transaction_type === "income" ? "type-active" : ""} onClick={() => changeTransactionType("income")}>Income</button></div>
-          <label className="field-label">{form.transaction_type === "income" ? "Where did it come from?" : "What was it for?"}<input className="plain-input" name="title" placeholder="e.g. Lunch with friends" value={form.title} onChange={update} maxLength={120} required /></label>
-          <div className="form-row">
-            <label className="field-label">Amount (₹)<div className="amount-input"><IndianRupee size={16} /><input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" placeholder="0.00" value={form.amount} onChange={update} required /></div></label>
+          <div className="form-row amount-date-row">
+            <label className="field-label amount-primary-field">Amount (₹)<div className="amount-input"><IndianRupee size={18} /><input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" placeholder="0.00" value={form.amount} onChange={update} required /></div></label>
             <div className="field-label date-field">
               <span>Date</span>
               <div className="date-picker-wrap" ref={datePickerRef}>
@@ -272,6 +271,7 @@ export default function ExpenseModal({ expense, onClose, onSaved }) {
               </div>
             </div>
           </div>
+          <label className="field-label">{form.transaction_type === "income" ? "Where did it come from?" : "What was it for?"}<input className="plain-input" name="title" placeholder="e.g. Lunch with friends" value={form.title} onChange={update} maxLength={120} required /></label>
           <div className="form-row">
             <label className="field-label">Category<select className="plain-input" name="category" value={form.category} onChange={update}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label>
           </div>
