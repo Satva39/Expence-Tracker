@@ -1,4 +1,4 @@
-import { BarChart3, LayoutDashboard, ReceiptText, Share2, LogOut, X, Target } from "lucide-react";
+import { BarChart3, LayoutDashboard, ReceiptText, Share2, X, Target } from "lucide-react";
 import Brand from "./Brand";
 
 const navItems = [
@@ -8,7 +8,7 @@ const navItems = [
   { id: "reports", label: "Reports & sharing", icon: BarChart3 },
 ];
 
-export default function Sidebar({ active, onNavigate, user, onLogout, open, onClose }) {
+export default function Sidebar({ active, onNavigate, user, displayName, open, onClose }) {
   return (
     <>
       {open && <button className="sidebar-scrim" onClick={onClose} aria-label="Close navigation" />}
@@ -21,7 +21,7 @@ export default function Sidebar({ active, onNavigate, user, onLogout, open, onCl
         </nav>
         <div className="sidebar-bottom">
           <div className="share-nudge"><div className="share-nudge-icon"><Share2 size={17} /></div><strong>Good things are<br />better shared.</strong><span>Send a spending snapshot to someone you trust.</span><button onClick={() => { onNavigate("reports"); onClose(); }}>Explore sharing <span>↗</span></button></div>
-          <div className="profile-row"><div className="avatar">{(user?.name || "U").slice(0, 1).toUpperCase()}</div><div className="profile-copy"><strong>{user?.name || "Your account"}</strong><span>{user?.email || ""}</span></div><button className="logout-button" onClick={onLogout} title="Sign out" aria-label="Sign out"><LogOut size={17} /></button></div>
+          <div className="profile-row"><div className="avatar">{(displayName || user?.name || "U").slice(0, 1).toUpperCase()}</div><div className="profile-copy"><strong>{displayName || user?.name || "Your account"}</strong><span>{user?.email || ""}</span></div></div>
         </div>
       </aside>
     </>

@@ -44,7 +44,15 @@ export async function api(path, options = {}) {
 export const money = (amount = 0) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number(amount) || 0);
 
-export const shortDate = (value) => new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(`${value}T00:00:00`));
+export const shortDate = (value) => {
+  const format = typeof localStorage !== "undefined" ? localStorage.getItem("yearly-date-format") || "dd-mmm-yyyy" : "dd-mmm-yyyy";
+  const options = format === "dd-mm-yyyy"
+    ? { day: "2-digit", month: "2-digit", year: "numeric" }
+    : format === "mmm-dd-yyyy"
+      ? { month: "short", day: "numeric", year: "numeric" }
+      : { day: "2-digit", month: "short", year: "numeric" };
+  return new Intl.DateTimeFormat("en-IN", options).format(new Date(`${value}T00:00:00`));
+};
 
 export const paymentLabel = (item) => Array.isArray(item?.payment_splits) && item.payment_splits.length
   ? item.payment_splits.map((split) => `${split.method} ${money(split.amount)}`).join(" + ")
